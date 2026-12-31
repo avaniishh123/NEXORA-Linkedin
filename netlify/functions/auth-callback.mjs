@@ -8,6 +8,9 @@ import {
 
 const fail = (reason) => redirect(`/?login=failed&reason=${encodeURIComponent(reason)}`, [clearCookie(OAUTH_COOKIE, "/auth")]);
 
+// LinkedIn's docs give the first issuer; its live tokens can carry the second.
+const ISSUERS = ["https://www.linkedin.com", "https://www.linkedin.com/oauth"];
+
 function decodeIdToken(idToken) {
   try { return JSON.parse(Buffer.from(String(idToken).split(".")[1], "base64url").toString("utf8")); } catch { return null; }
 }
@@ -41,8 +44,9 @@ export default async (req) => {
   //    so (per OpenID Connect Core 3.1.3.7) its claims can be checked without fetching signing keys.
   const claims = decodeIdToken(tokens.id_token);
   const now = Math.floor(Date.now() / 1000);
-  if (!claims || claims.iss !== "https://www.linkedin.com" || claims.aud !== clientId || !(claims.exp > now) ||
-      (claims.nonce !== undefined && !safeEqual(claims.nonce, flow.nonce))) return fail("id_token");
+  const bad = !claims ? "missing" : !ISSUERS.includes(claims.iss) ? "issuer" : ![].concat(claims.aud).includes(clientId) ? "audience" :
+    !(claims.exp > now) ? "expired" : claims.nonce !== undefined && !safeEqual(claims.nonce, flow.nonce) ? "nonce" : "";
+  if (bad) { console.error("id token rejected:", bad, bad === "issuer" ? String(claims.iss) : ""); return fail("id_token"); }
 
   // 3. profile
   let me;
@@ -51,7 +55,7 @@ export default async (req) => {
     me = await r.json();
     if (!r.ok || !me.sub) { console.error("userinfo failed:", r.status); return fail("profile"); }
   } catch (e) { console.error("userinfo error:", e.message); return fail("network"); }
-  if (me.sub !== claims.sub) return fail("id_token");
+  if (me.sub !== claims.sub) { console.error("id token rejected: subject"); return fail("id_token"); }
 
   // 4. session (the LinkedIn access token is not kept)
   const session = sign({
