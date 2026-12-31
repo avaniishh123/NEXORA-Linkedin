@@ -754,12 +754,12 @@ function parseJSON(t){t=String(t||'').replace(/^\s*```(?:json)?/i,'').replace(/`
 function searchWords(q){return String(q||'').replace(/\s+/g,' ').trim().replace(/[.!?]+$/,'')
   .replace(/^(please\s+)?(can you\s+|could you\s+)?(help me\s+)?(i\s*(am|'m)\s+looking\s+(for|to)\s+|(i\s+)?(want|would like|need|'d like|wish)\s+(to\s+)?)?((connect|talk|network|speak|meet|chat)\s+(with\s+|to\s+)?|find\s+(me\s+)?|search\s+(for\s+)?|show\s+me\s+|get\s+(me\s+)?)?/i,'')
   .replace(/^(a few|some|around|about|up to|at least)\s+/i,'').replace(/^(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+/i,'').slice(0,220)||String(q||'').slice(0,220)}
-function searchPlan(s){const city=String(S.profile?.location||'').split(',')[0].trim(),yr=new Date().getFullYear(),q=searchWords(s.q);
+function searchPlan(s){const at=s.loc?' in '+s.loc:'',yr=new Date().getFullYear(),q=searchWords(s.q);
   if(s.kind==='events'){const where=s.online?'online':s.loc||'',mon=new Date().toLocaleDateString('en',{month:'long',year:'numeric'});return[{q:`upcoming ${q} events ${where} ${mon}`},{q:`${q} meetup conference ${where} ${yr+(new Date().getMonth()>8?1:0)} register`},{q:`${q} ${where} Luma Eventbrite Meetup event`}]}
   if(s.kind==='eventPeople')return[{q:`${s.q} speakers ${s.org||''}`},{q:`${s.q} speaker OR organiser`,linkedin:true},{q:`${s.q} agenda panelists hosts`}];
-  return[{q,linkedin:true},{q:city&&!low(q).includes(low(city))?`${q} ${city}`:`${q} experience`,linkedin:true},{q:`${q} conference speaker OR blog author`}]}
+  return[{q:q+at,linkedin:true},{q:`${q} experience${at}`,linkedin:true},{q:`${q}${at} conference speaker OR blog author`}]}
 /* second try with wider wording, used only when the first search finds too few profiles */
-function searchMore(s){const q=searchWords(s.q),t=(S.profile?.targets||[])[0];return[{q:`${q} current role and background`,linkedin:true},{q:t&&!low(q).includes(low(t))?`${q} at ${t}`:`senior ${q}`,linkedin:true}]}
+function searchMore(s){const q=searchWords(s.q)+(s.loc?' in '+s.loc:''),t=(S.profile?.targets||[])[0];return[{q:`${q} current role and background`,linkedin:true},{q:t&&!low(q).includes(low(t))?`${q} at ${t}`:`senior ${q}`,linkedin:true}]}
 const liKey=u=>{const v=validateLinkedIn(u);return v.err?'':low(safeDecode(v.url.split('/in/')[1]||'')).replace(/\/+$/,'')};
 function serverAI(){
   const ask=async(p)=>{const j=await srvPost('/api/ai',Array.isArray(p)?{messages:p}:{prompt:p});return{text:j.text}};
@@ -1301,7 +1301,7 @@ function startersHtml(s){if(s.loading)return'<div class="sk"></div><div class="s
 /* ============ Events (EVENT-01 … EVENT-05) ============ */
 const EV_FORMATS={any:'Any format',online:'Online','in-person':'In person',hybrid:'Hybrid'};
 const EV_WINDOWS=[[30,'Next 30 days'],[90,'Next 3 months'],[180,'Next 6 months']];
-const evfDefault=()=>({topic:(S.profile?.interests||[]).slice(0,2).join(', ')||S.profile?.industry||'',loc:String(S.profile?.location||''),format:'any',win:90,results:null,loading:false,err:'',links:null});
+const evfDefault=()=>({topic:(S.profile?.interests||[]).slice(0,2).join(', ')||S.profile?.industry||'',loc:LI_MODE?'':String(S.profile?.location||''),format:'any',win:90,results:null,loading:false,err:'',links:null});
 const evToday=()=>dkey(new Date());
 const evPast=e=>{const last=e.end||e.start;return!!last&&last<evToday()};
 function evDates(e){const o={day:'numeric',month:'short',year:'numeric'};const st=e.start&&pdate(e.start),en=e.end&&pdate(e.end);
@@ -1342,7 +1342,7 @@ VIEWS.events=()=>{const F=UI.evf||(UI.evf=evfDefault()),e=UI.ev||{};
   <div class="grid g2" style="align-items:start">
    <form data-form="evFind" class="card grid" novalidate><h2>1 · Find events for you</h2>
     <label class="f">What kind of events?<input type="text" name="topic" id="evf_topic" maxlength="200" value="${esc(F.topic)}" placeholder="e.g. Generative AI, product management, data engineering"></label>
-    <label class="f">Where? <span class="h">For in-person and hybrid events. Online events can be anywhere.</span><input type="text" name="loc" id="evf_loc" maxlength="100" value="${esc(F.loc)}" placeholder="e.g. Hyderabad, India"></label>
+    <label class="f">Where? <span class="h">For in-person and hybrid events. Online events can be anywhere.</span><input type="text" name="loc" id="evf_loc" maxlength="100" value="${esc(F.loc)}" placeholder="Anywhere, or e.g. Hyderabad, India"></label>
     <div class="f"><span>Format</span><div class="seg" role="group" aria-label="Event format">${Object.entries(EV_FORMATS).map(([k,l])=>`<button type="button" data-act="evFormat" data-v="${k}" aria-pressed="${F.format===k}">${l}</button>`).join('')}</div></div>
     <label class="f">When?<select name="win" id="evf_win">${EV_WINDOWS.map(([v,l])=>`<option value="${v}" ${F.win==v?'selected':''}>${l}</option>`).join('')}</select></label>
     <button class="btn pri" ${F.loading?'disabled':''}>${F.loading?'Searching…':'Find events'}</button>${F.err?`<p class="err">${esc(F.err)}</p>`:''}
@@ -1861,7 +1861,8 @@ async function webOK(){if(!SAMPLE)return false;try{const l=await SAMPLE.limits()
 
 function agentAsk(A){return`<div class="grid g2" style="align-items:start">
   <form data-form="agentFind" class="card grid" novalidate><h2>1 · Who would you like to meet?</h2>
-    <label class="f">Describe them in your own words<textarea name="q" id="ag_q" style="min-height:90px" placeholder="e.g. AI engineers in Hyderabad who work on Generative AI">${esc(A.q||'')}</textarea></label>
+    <label class="f">Describe them in your own words<textarea name="q" id="ag_q" style="min-height:90px" placeholder="e.g. AI engineers who work on Generative AI">${esc(A.q||'')}</textarea></label>
+    <label class="f">Where? <span class="h">Optional. Leave empty to search anywhere in the world.</span><input type="text" name="loc" id="ag_loc" maxlength="80" value="${esc(A.loc||'')}" placeholder="Anywhere, or e.g. Bengaluru, London, Germany"></label>
     <label class="f">How many people?<select name="n" id="ag_n">${[3,5,7,10].map(n=>`<option ${A.n==n?'selected':''}>${n}</option>`).join('')}</select><span class="h">5 is a good number. LinkedIn rewards relevant requests, not lots of them.</span></label>
     <button class="btn pri">Find real people</button>${A.err?`<p class="err">${esc(A.err)}</p>`:''}${A.liUrl?`<a class="btn sm" href="${esc(A.liUrl)}" target="_blank" rel="noopener">Open LinkedIn search ↗</a>`:''}
     <p class="tiny mute">The agent searches the public web (company sites, talks, articles, public LinkedIn pages) for professional details only, and lists its sources. It never logs in to LinkedIn.</p></form>
@@ -1924,9 +1925,9 @@ function eventNote(c,ev){const lim=S.meta.settings.limit,f=first(c.name)||'there
   const lead=ev.rel==='attending'?`I'll be at ${ev.name}`:ev.rel==='attended'?`I was at ${ev.name}`:`I came across ${ev.name}`;
   const opts=[`Hi ${f}, ${lead}${role}. I'm ${me} and would love to connect${ev.rel==='attending'?' before the event':''}.`,`Hi ${f}, ${lead}. I'm ${me} and would love to connect.`,`Hi ${f}, ${lead}. Would love to connect.`];
   return clampChars(opts.find(x=>chars(x)<=lim)||opts[opts.length-1],lim)}
-function pickTop(){const A=UI.ag;/* people beyond the number asked for are kept hidden as reserves for "Replace with someone else" */const ok=A.cands.filter(c=>c.status!=='rejected').sort((a,b)=>(b.status==='verified')-(a.status==='verified')||b.score-a.score);let n=0;for(const c of ok){c.pick=n<A.n;c.spare=!c.pick&&!c.pasted;if(c.pick)n++}}
+function pickTop(){const A=UI.ag;/* people beyond the number asked for are kept hidden as reserves for "Replace with someone else" *//* being in the sender's own city counts only when they asked for a place */const rank=c=>c.score-(LI_MODE&&!A.loc&&commonGround({...c,interests:[]}).some(x=>x.k==='location')?8:0);const ok=A.cands.filter(c=>c.status!=='rejected').sort((a,b)=>(b.status==='verified')-(a.status==='verified')||rank(b)-rank(a));let n=0;for(const c of ok){c.pick=n<A.n;c.spare=!c.pick&&!c.pasted;if(c.pick)n++}}
 
-const newAg=()=>({step:'ask',q:'',n:5,cands:[],idx:0,queue:[],sent:0,skipped:0});
+const newAg=()=>({step:'ask',q:'',loc:'',n:5,cands:[],idx:0,queue:[],sent:0,skipped:0});
 function agNext(){const A=UI.ag;A.idx++;if(A.idx>=A.queue.length)A.step='done';Store.save();render();window.scrollTo(0,0)}
 function agMarkSent(withNote){const A=UI.ag,id=A.queue[A.idx];const c=setStage(id,'sent');c.history.unshift({t:Date.now(),text:withNote?'Invitation sent with note (Connect Agent)':'Invitation sent without a note (Connect Agent)'});const f=new Date();f.setDate(f.getDate()+7);c.followUp=dkey(f);A.sent++;if(invitesThisWeek()===S.meta.settings.weeklyCap)toast('You\'ve reached your weekly invitation limit ('+S.meta.settings.weeklyCap+'). You can skip the rest for now.');agNext()}
 Object.assign(ACT,{
@@ -1945,12 +1946,13 @@ Object.assign(ACT,{
   agSkip:()=>{UI.ag.skipped++;agNext()}
 });
 Object.assign(FORM,{
-  agentFind:async f=>{const A=UI.ag;A.q=f.elements.q.value.trim();A.n=+f.elements.n.value||5;A.err='';A.liUrl='';A.event=null;
+  agentFind:async f=>{const A=UI.ag;A.q=f.elements.q.value.trim();A.loc=(f.elements.loc?.value||'').trim().slice(0,80);A.n=+f.elements.n.value||5;A.err='';A.liUrl='';A.event=null;
     if(!A.q){A.err='Describe who you want to meet.';render();return}
     if(!(await webOK())){A.err=SAMPLE?'AI web search isn\'t available in this view, so the agent can\'t find people automatically. Open this LinkedIn search, then paste profiles you like on the right.':'AI isn\'t available here. Find people with this LinkedIn search, then add them in Discover.';A.liUrl=liSearch({roles:[A.q],skills:[],companies:[],locations:[],institutions:[]});render();return}
     A.step='searching';A.status='Searching the public web for matching professionals…';render();
     const prompt=`You are a careful research assistant helping a professional find REAL people to connect with on LinkedIn for genuine networking.
 REQUEST: ${JSON.stringify(A.q)}
+LOCATION: ${A.loc?JSON.stringify(A.loc)+' — include only people based there':'any place named in the request; if none is named, anywhere in the world. Do NOT favour the sender\'s own city or country'}
 SENDER (for relevance only):
 ${userFacts()}
 Search the public web (company and team pages, conference speaker pages, articles, GitHub, and public LinkedIn profile pages that appear in search results). Find up to ${A.n+3} real, currently working professionals who match the request.
@@ -1962,7 +1964,7 @@ Rules:
 - Prefer recent information and people who fit the sender's goals.
 Return JSON only:
 {"people":[{"name":"","designation":"","org":"","location":"","linkedinUrl":"","summary":"1-2 sentences on their public professional work","skills":[""],"whyMatch":"one sentence","lastSeen":"year of the most recent source","facts":[{"fact":"","sourceUrl":"","sourceTitle":""}]}]}`;
-    let r;try{r=await SAMPLE.json(prompt,{webSearch:true,...(LI_MODE?{search:{kind:'people',q:A.q,n:A.n}}:{})})}catch(e){if(e?.code==='not_granted'){SAMPLE=null;AI='off';WEB=false;aiStat()}A.step='ask';A.err=e?.code==='rate_limited'?'The AI is busy. Please try again in a minute.':e?.code==='not_granted'?'AI access was declined.':'The search failed. Please try again.';render();return}
+    let r;try{r=await SAMPLE.json(prompt,{webSearch:true,...(LI_MODE?{search:{kind:'people',q:A.q,loc:A.loc,n:A.n}}:{})})}catch(e){if(e?.code==='not_granted'){SAMPLE=null;AI='off';WEB=false;aiStat()}A.step='ask';A.err=e?.code==='rate_limited'?'The AI is busy. Please try again in a minute.':e?.code==='not_granted'?'AI access was declined.':'The search failed. Please try again.';render();return}
     A.status='Validating LinkedIn URLs, sources and duplicates…';render();
     const seen=new Set(A.cands.map(c=>c.url));const fresh=[];
     for(const x of(Array.isArray(r?.people)?r.people:[]).slice(0,15)){if(!x||typeof x.name!=='string'||!x.name.trim())continue;
