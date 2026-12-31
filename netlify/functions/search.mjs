@@ -17,7 +17,7 @@ async function search(key, { q, linkedin }) {
     headers: { "Content-Type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : { "X-Tavily-Access-Mode": "keyless" }) },
     body: JSON.stringify({
       query: q, search_depth: "basic", max_results: linkedin ? 20 : 10,
-      ...(linkedin ? { include_domains: ["linkedin.com"] } : { exclude_domains: ["linkedin.com"] }),
+      ...(linkedin ? { include_domains: ["linkedin.com/in"] } : { exclude_domains: ["linkedin.com"] }),
     }),
     signal: AbortSignal.timeout(20000),
   });
@@ -56,7 +56,8 @@ export default async (req) => {
     seen.add(url);
     results.push({ url, title: String(x.title || "").slice(0, 200), text: String(x.content || "").slice(0, 900), date: String(x.published_date || "").slice(0, 30) });
   }
+  console.log("search ok:", results.filter((r) => r.url.startsWith("https://www.linkedin.com/in/")).length, "profiles,", results.length, "pages,", key ? "with key" : "keyless");
   return json({ results });
 };
 
-export const config = { path: "/api/search", rateLimit: { windowLimit: 6, windowSize: 60, aggregateBy: ["ip", "domain"] } };
+export const config = { path: "/api/search", rateLimit: { windowLimit: 12, windowSize: 60, aggregateBy: ["ip", "domain"] } };
